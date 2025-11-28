@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Svelte HTMX Bridge Test</title>
+  <script src="https://unpkg.com/htmx.org@1.9.6"></script>
+  <script src="https://unpkg.com/svelte@3.55.0"></script>
+  <script type="module" src="/svelte-htmx.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; }
+    .container { display: flex; gap: 20px; }
+    .panel { flex: 1; border: 1px solid #ddd; padding: 20px; border-radius: 8px; }
+    .message { background-color: #f5f5f5; padding: 10px; margin: 10px 0; border-radius: 4px; }
+    .status { font-weight: bold; margin-bottom: 10px; }
+    button { background-color: #007bff; color: white; border: none; padding: 10px 15px; border-radius: 4px; cursor: pointer; }
+    button:hover { background-color: #0056b3; }
+    input, textarea { width: 100%; padding: 8px; margin: 5px 0; border: 1px solid #ddd; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <h1>Svelte HTMX Bridge Test</h1>
+  
+  <div class="container">
+    <!-- HTMX Request Test -->
+    <div class="panel">
+      <h2>HTMX Request Test</h2>
+      <div id="request-status" class="status">Click button to make request</div>
+      <div id="request-result"></div>
+      
+      <button id="test-button">Make GET Request</button>
+    </div>
+    
+    <!-- HTMX Event Test -->
+    <div class="panel">
+      <h2>HTMX Event Test</h2>
+      <div id="event-status" class="status">Events will appear here</div>
+      <div id="event-log"></div>
+    </div>
+  </div>
+
+  <script>
+    // Simple Svelte component using HTMX Bridge
+    const App = {
+      template: `
+        <div>
+          <h2>Svelte HTMX Component</h2>
+          <Htmx component="div" hxGet="/example" hxTarget="#svelte-result">
+            <button>Load Data</button>
+          </Htmx>
+          <div id="svelte-result"></div>
+        </div>
+      `,
+      
+      components: {
+        Htmx
+      }
+    };
+
+    // Mount the Svelte app
+    new App({ target: document.body });
+
+    // Test basic HTMX functionality
+    document.getElementById('test-button').addEventListener('click', () => {
+      htmx.ajax('GET', '/example', {
+        target: '#request-result',
+        beforeRequest: () => {
+          document.getElementById('request-status').textContent = 'Request in progress...';
+        },
+        afterRequest: () => {
+          document.getElementById('request-status').textContent = 'Request completed';
+        }
+      });
+    });
+
+    // Log HTMX events
+    document.addEventListener('htmx:beforeRequest', () => logEvent('htmx:beforeRequest'));
+    document.addEventListener('htmx:afterRequest', () => logEvent('htmx:afterRequest'));
+    document.addEventListener('htmx:load', () => logEvent('htmx:load'));
+    
+    function logEvent(eventName) {
+      const logElement = document.getElementById('event-log');
+      const eventElement = document.createElement('div');
+      eventElement.className = 'message';
+      eventElement.textContent = `Event: ${eventName} (${new Date().toLocaleTimeString()})`;
+      logElement.prepend(eventElement);
+    }
+  </script>
+</body>
+</html>
