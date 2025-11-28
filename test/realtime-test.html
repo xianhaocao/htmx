@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HTMX Realtime Extension Test</title>
+    <script src="../dist/htmx.js"></script>
+    <script src="../dist/ext/realtime.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .container {
+            border: 1px solid #ccc;
+            padding: 20px;
+            margin-bottom: 20px;
+            border-radius: 5px;
+        }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 3px;
+        }
+        .connected {
+            background-color: #d4edda;
+            color: #155724;
+        }
+        .disconnected {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+        .connecting {
+            background-color: #fff3cd;
+            color: #856404;
+        }
+        .reconnecting {
+            background-color: #d1ecf1;
+            color: #0c5460;
+        }
+        #message-list {
+            list-style: none;
+            padding: 0;
+        }
+        #message-list li {
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+        }
+    </style>
+</head>
+<body>
+    <h1>HTMX Realtime Extension Test</h1>
+    
+    <div class="container">
+        <h2>Realtime Connection Status</h2>
+        <div id="connection-status" class="status connecting">Connecting...</div>
+    </div>
+    
+    <div class="container">
+        <h2>Real-time Messages</h2>
+        <ul id="message-list"></ul>
+    </div>
+    
+    <div class="container">
+        <h2>Send Message</h2>
+        <form hx-ext="realtime" realtime-connect="ws://localhost:8080/ws" realtime-protocols="ws,sse,long-poll">
+            <input type="text" name="message" placeholder="Enter message..." required>
+            <button type="submit">Send</button>
+        </form>
+    </div>
+
+    <script>
+        // Listen to realtime events
+        const statusDiv = document.getElementById('connection-status');
+        
+        // Connection status events
+        document.addEventListener('htmx:realtimeConnecting', () => {
+            statusDiv.className = 'status connecting';
+            statusDiv.textContent = 'Connecting...';
+        });
+        
+        document.addEventListener('htmx:realtimeConnected', () => {
+            statusDiv.className = 'status connected';
+            statusDiv.textContent = 'Connected!';
+        });
+        
+        document.addEventListener('htmx:realtimeDisconnected', () => {
+            statusDiv.className = 'status disconnected';
+            statusDiv.textContent = 'Disconnected!';
+        });
+        
+        document.addEventListener('htmx:realtimeReconnecting', () => {
+            statusDiv.className = 'status reconnecting';
+            statusDiv.textContent = 'Reconnecting...';
+        });
+        
+        // Message events
+        document.addEventListener('htmx:realtimeBeforeMessage', (event) => {
+            console.log('Received message:', event.detail.message);
+        });
+        
+        document.addEventListener('htmx:realtimeAfterMessage', (event) => {
+            console.log('Message processed:', event.detail.message);
+        });
+    </script>
+</body>
+</html>
