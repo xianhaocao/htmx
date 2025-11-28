@@ -298,6 +298,74 @@ var htmx = (function() {
     _: null,
     version: '2.0.8'
   }
+
+  // Internationalization support
+  htmx.i18n = {
+    // Default language
+    language: 'en',
+
+    // Default messages
+    messages: {
+      en: {
+        required: 'This field is required.',
+        email: 'Please enter a valid email address.',
+        pattern: 'Please match the requested format.',
+        minlength: 'Please enter at least {minLength} characters.',
+        maxlength: 'Please enter no more than {maxLength} characters.',
+        min: 'Please enter a value greater than or equal to {min}.',
+        max: 'Please enter a value less than or equal to {max}.',
+        step: 'Please enter a valid value.',
+        custom: 'Please enter a valid value.'
+      }
+    },
+
+    // Register new language messages
+    register: function(lang, messages) {
+      htmx.i18n.messages[lang] = htmx.i18n.messages[lang] || {}
+      htmx.i18n.messages[lang] = Object.assign(htmx.i18n.messages[lang], messages)
+    },
+
+    // Set current language
+    setLanguage: function(lang) {
+      htmx.i18n.language = lang
+    },
+
+    // Get translated message
+    t: function(key, params) {
+      const lang = htmx.i18n.language
+      const messages = htmx.i18n.messages[lang] || htmx.i18n.messages.en
+      let message = messages[key] || htmx.i18n.messages.en[key] || key
+
+      // Replace placeholders with parameters
+      if (params) {
+        for (const param in params) {
+          if (params.hasOwnProperty(param)) {
+            message = message.replace(new RegExp(`{${param}}`, 'g'), params[param])
+          }
+        }
+      }
+
+      return message
+    }
+  }
+
+  // Expose i18n methods on htmx object for convenience
+  htmx.registerLanguage = htmx.i18n.register
+  htmx.setLanguage = htmx.i18n.setLanguage
+  htmx.t = htmx.i18n.t
+
+  // Add Chinese translation
+  htmx.registerLanguage('zh', {
+    required: '此字段为必填项。',
+    email: '请输入有效的电子邮件地址。',
+    pattern: '请符合要求的格式。',
+    minlength: '请输入至少 {minLength} 个字符。',
+    maxlength: '请输入不超过 {maxLength} 个字符。',
+    min: '请输入大于或等于 {min} 的值。',
+    max: '请输入小于或等于 {max} 的值。',
+    step: '请输入有效的值。',
+    custom: '请输入有效的值。'
+  })
   // Tsc madness part 2
   htmx.onLoad = onLoadHelper
   htmx.process = processNode
@@ -713,6 +781,7 @@ var htmx = (function() {
    * @property {(() => void)[]} [queuedRequests]
    * @property {boolean} [abortable]
    * @property {boolean} [firstInitCompleted]
+   * @property {{ eventName: string; listener: EventListener }[]} [validationListeners]
    *
    * Event data
    * @property {HtmxTriggerSpecification} [triggerSpec]
@@ -1674,6 +1743,12 @@ var htmx = (function() {
         if (info.on) {
           removeEventListenerImpl(info.on, info.trigger, info.listener)
         }
+      })
+    }
+    // Clean up validation listeners
+    if (internalData.validationListeners) {
+      forEach(internalData.validationListeners, function(validationListener) {
+        element.removeEventListener(validationListener.eventName, validationListener.listener)
       })
     }
     deInitOnHandlers(element)
@@ -2969,8 +3044,93 @@ var htmx = (function() {
       initButtonTracking(elt)
     }
 
+    // Add real-time validation support for input elements
+    if (matches(elt, INPUT_SELECTOR) && !matches(elt, 'input[type="button"], input[type="submit"]')) {
+      initRealTimeValidation(/** @type {HTMLInputElement} */ (elt), nodeData)
+    }
+
     nodeData.firstInitCompleted = true
     triggerEvent(elt, 'htmx:afterProcessNode')
+  }
+
+  /**
+   * Initializes real-time validation for an input element
+   * @param {HTMLInputElement} elt - The input element to validate
+   * @param {Object} nodeData - The internal data for the element
+   */
+  function initRealTimeValidation(elt, nodeData) {
+    // Add event listeners for real-time validation
+    ['input', 'blur', 'change'].forEach(function(eventName) {
+      const listener = function(evt) {
+        // Only validate if the element is not disabled and is supposed to validate
+        if (!elt.disabled && elt.willValidate) {
+          validateField(elt)
+        }
+      }
+      elt.addEventListener(eventName, listener)
+
+      // Store the listener for cleanup
+      if (!nodeData.validationListeners) {
+        nodeData.validationListeners = []
+      }
+      nodeData.validationListeners.push({ eventName, listener })
+    })
+  }
+
+  /**
+   * Validates a single form field and displays error messages
+   * @param {Element} field - The field to validate
+   */
+  function validateField(field) {
+    const errors = []
+    validateElement(field, errors)
+
+    // Clear existing error messages
+    clearErrorMessages(field)
+
+    // Show new error messages if any
+    if (errors.length > 0) {
+      showErrorMessages(field, errors[0].message)
+    }
+  }
+
+  /**
+   * Clears error messages associated with a field
+   * @param {Element} field - The field to clear errors for
+   */
+  function clearErrorMessages(field) {
+    // Remove error messages in the same parent
+    const parent = field.parentNode
+    if (parent) {
+      const errorElements = parent.querySelectorAll('.htmx-validation-error')
+      errorElements.forEach(function(el) {
+        el.remove()
+      })
+    }
+
+    // Remove error classes from the field
+    field.classList.remove('htmx-validation-error')
+  }
+
+  /**
+   * Displays error messages for a field
+   * @param {Element} field - The field to show errors for
+   * @param {string} message - The error message to display
+   */
+  function showErrorMessages(field, message) {
+    const parent = field.parentNode
+    if (parent) {
+      // Create error message element
+      const errorElement = document.createElement('div')
+      errorElement.className = 'htmx-validation-error'
+      errorElement.textContent = message
+
+      // Insert the error message after the field
+      parent.insertBefore(errorElement, field.nextSibling)
+
+      // Add error class to the field
+      field.classList.add('htmx-validation-error')
+    }
   }
 
   /**
@@ -3558,21 +3718,44 @@ var htmx = (function() {
    * @param {HtmxElementValidationError[]} errors
    */
   function validateElement(elt, errors) {
-    const element = /** @type {HTMLElement & ElementInternals} */ (elt)
+    const element = /** @type {HTMLInputElement} */ (elt)
     if (element.willValidate) {
       triggerEvent(element, 'htmx:validation:validate')
       if (!element.checkValidity()) {
+        // Get translated validation message
+        let message = element.validationMessage
+        const validity = element.validity
+
+        // Use i18n messages for common validation errors
+        if (validity.valueMissing) {
+          message = htmx.t('required')
+        } else if (validity.typeMismatch && element.type === 'email') {
+          message = htmx.t('email')
+        } else if (validity.patternMismatch) {
+          message = htmx.t('pattern')
+        } else if (validity.tooShort) {
+          message = htmx.t('minlength', { minLength: element.minLength })
+        } else if (validity.tooLong) {
+          message = htmx.t('maxlength', { maxLength: element.maxLength })
+        } else if (validity.rangeUnderflow) {
+          message = htmx.t('min', { min: element.min })
+        } else if (validity.rangeOverflow) {
+          message = htmx.t('max', { max: element.max })
+        } else if (validity.stepMismatch) {
+          message = htmx.t('step')
+        }
+
         if (
           triggerEvent(element, 'htmx:validation:failed', {
-            message: element.validationMessage,
-            validity: element.validity
+            message,
+            validity
           }) &&
           !errors.length &&
           htmx.config.reportValidityOfForms
         ) {
           element.reportValidity()
         }
-        errors.push({ elt: element, message: element.validationMessage, validity: element.validity })
+        errors.push({ elt: element, message, validity })
       }
     }
   }
